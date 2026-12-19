@@ -17,8 +17,10 @@ from recon.pipeline import FEATURES, ReconPipeline, discover_months
 
 ROOT = Path(__file__).parent
 RAW, MODELS, KEY = ROOT / "data" / "raw", ROOT / "models", ROOT / "data" / "answer_key"
-TYPE_COLORS = {"TIMING": "#4C78A8", "FX": "#F58518", "FEE": "#54A24B", "DUPLICATE": "#B279A2",
-               "POSSIBLE_ERROR": "#E45756"}
+# Brand palette: works on both the light and the dark theme
+TYPE_COLORS = {"TIMING": "#0A84FF", "FX": "#F5A524", "FEE": "#00C389", "DUPLICATE": "#A78BFA",
+               "POSSIBLE_ERROR": "#FF5A5F"}
+NEUTRAL = "#9AA0A6"
 
 st.set_page_config(page_title="Investor Cash Reconciliation AI", layout="wide")
 
@@ -51,6 +53,7 @@ def aed(x):
 
 # ------------------------------------------------------------------ sidebar: data + assumptions
 st.sidebar.title("Assumptions")
+st.sidebar.caption("Light or dark mode: top-right menu (⋮) → Settings → Choose app theme.")
 mode = st.sidebar.radio("Data", ["Sample month (synthetic, masked)", "Upload this month's 3 CSV files"])
 uploads = None
 if mode.startswith("Sample"):
@@ -123,7 +126,9 @@ with tabs[0]:
         g = exc.groupby(["predicted_type", "review_reason"]).size().reset_index(name="items")
         fig = px.bar(g, x="predicted_type", y="items", color="review_reason", title="Exceptions by type and outcome",
                      category_orders={"predicted_type": EXCEPTION_TYPES},
-                     color_discrete_map={"Auto-explained": "#9ecae1"})
+                     color_discrete_map={"Auto-explained": NEUTRAL, "Risk score at/above threshold": "#FF5A5F",
+                                         "Timing item open > 7 days with no cash": "#0A84FF",
+                                         "P&L impact above materiality": "#F5A524"})
         a.plotly_chart(fig, width="stretch")
         fig = px.scatter(exc, x="impact_aed", y="risk_score", color="predicted_type", log_x=True,
                          color_discrete_map=TYPE_COLORS, hover_data=["txn_id", "confidence"],
@@ -174,7 +179,7 @@ with tabs[2]:
                            "contribution": contrib})
         sh = sh.reindex(sh["contribution"].abs().sort_values(ascending=False).index).head(8).iloc[::-1]
         fig = go.Figure(go.Bar(x=sh["contribution"], y=sh["feature"], orientation="h",
-                               marker_color=np.where(sh["contribution"] > 0, "#E45756", "#4C78A8")))
+                               marker_color=np.where(sh["contribution"] > 0, "#FF5A5F", "#0A84FF")))
         fig.update_layout(title=f"SHAP: what pushed this item towards {row['predicted_type']} (red) or away (blue)",
                           height=420, margin=dict(l=10, r=10))
         b.plotly_chart(fig, width="stretch")
@@ -221,7 +226,7 @@ with tabs[5]:
                           title=f"Accuracy and macro-F1 on {m['test_month']} ({m['test_rows']} exceptions)",
                           range_y=[0, 1]), width="stretch")
     cm = np.array(m["xgb_confusion"]["matrix"])
-    b.plotly_chart(px.imshow(cm, x=EXCEPTION_TYPES, y=EXCEPTION_TYPES, text_auto=True, color_continuous_scale="Blues",
+    b.plotly_chart(px.imshow(cm, x=EXCEPTION_TYPES, y=EXCEPTION_TYPES, text_auto=True,
                              labels=dict(x="Predicted", y="Actual"), title="XGBoost confusion matrix"),
                    width="stretch")
     st.markdown("""

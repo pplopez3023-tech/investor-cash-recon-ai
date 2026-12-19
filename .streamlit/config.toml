@@ -1,6 +1,47 @@
+# Brand theme with a light and a dark version.
+# Switch in the app: top-right menu (⋮) → Settings → Choose app theme.
+
 [theme]
-primaryColor = "#1F4E79"
-base = "light"
+font = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+headingFont = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+baseRadius = "0.75rem"
+showSidebarBorder = false
+
+[theme.light]
+primaryColor = "#067A52"
+backgroundColor = "#F6F7F8"
+secondaryBackgroundColor = "#ECEEF1"
+textColor = "#101010"
+linkColor = "#067A52"
+borderColor = "#DDE1E6"
+dataframeHeaderBackgroundColor = "#ECEEF1"
+chartCategoricalColors = ["#067A52", "#0A84FF", "#F5A524", "#8B5CF6", "#E5484D", "#21B981", "#5C6370", "#00E099", "#1B1C1D", "#9AA0A6"]
+chartSequentialColors = ["#F2FBF7", "#D3F5E7", "#A9EDD3", "#74E2BA", "#3DD5A0", "#00C389", "#00A774", "#068B60", "#067A52", "#04533A"]
+
+[theme.light.sidebar]
+primaryColor = "#00E099"
+backgroundColor = "#0E0F0F"
+secondaryBackgroundColor = "#1B1C1D"
+textColor = "#ECEEF1"
+borderColor = "#2A2C2E"
+
+[theme.dark]
+primaryColor = "#00E099"
+backgroundColor = "#050505"
+secondaryBackgroundColor = "#1B1C1D"
+textColor = "#ECEEF1"
+linkColor = "#00E099"
+borderColor = "#2A2C2E"
+dataframeHeaderBackgroundColor = "#141615"
+chartCategoricalColors = ["#00E099", "#0A84FF", "#F5A524", "#A78BFA", "#FF5A5F", "#21B981", "#9AA0A6", "#067A52", "#ECEEF1", "#5C6370"]
+chartSequentialColors = ["#06140F", "#082A1E", "#0A3D2B", "#0C5139", "#067A52", "#0A9A68", "#00B87D", "#00E099", "#66EDBF", "#C9F9E8"]
+
+[theme.dark.sidebar]
+primaryColor = "#00E099"
+backgroundColor = "#0E0F0F"
+secondaryBackgroundColor = "#1B1C1D"
+textColor = "#ECEEF1"
+borderColor = "#2A2C2E"
 
 [browser]
 gatherUsageStats = false
