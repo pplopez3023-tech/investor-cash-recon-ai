@@ -15,7 +15,7 @@ cells = [
 *All data is synthetic. No real company or investor data.*"""),
     md("## 0. Setup\nRun this cell. It gets the project code from GitHub (or lets you upload the project zip)."),
     code("""import os, subprocess, sys, glob
-REPO_URL = "https://github.com/YOUR-GITHUB-USERNAME/investor-cash-recon-ai.git"   # <- change to your repo
+REPO_URL = "https://github.com/pplopez3023-tech/investor-cash-recon-ai.git"   # <- change to your repo
 
 if os.path.isdir("recon"):
     pass                                              # already inside the project

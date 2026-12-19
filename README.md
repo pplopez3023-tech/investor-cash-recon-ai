@@ -39,7 +39,7 @@ pip install -r requirements.txt
 streamlit run app.py
 python scripts/run_month.py 2026-12     # CLI: process a month, write outputs/2026-12/
 ```
-**Google Colab:** open `notebooks/Recon_Walkthrough_Colab.ipynb`, set `REPO_URL` to this repo, then Runtime → Run all.
+**Google Colab:** [open the notebook in Colab](https://colab.research.google.com/github/pplopez3023-tech/investor-cash-recon-ai/blob/main/notebooks/Recon_Walkthrough_Colab.ipynb), then Runtime → Run all.
 
 **Streamlit Community Cloud:** share.streamlit.io → *Create app* → pick this repo, branch `main`, file `app.py` → Deploy.
 
