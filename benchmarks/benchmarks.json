@@ -1,0 +1,54 @@
+[
+  {
+    "volume": "1x",
+    "ledger_rows": 1127,
+    "cash_rows": 1131,
+    "exceptions": 167,
+    "auto_match_rate_pct": 85.2,
+    "clean_s": 0.13,
+    "match_s": 0.42,
+    "classify_s": 0.1,
+    "total_s": 0.7,
+    "peak_memory_mb": 242.0,
+    "unexplained_aed": 0.0
+  },
+  {
+    "volume": "2x",
+    "ledger_rows": 2241,
+    "cash_rows": 2219,
+    "exceptions": 344,
+    "auto_match_rate_pct": 84.6,
+    "clean_s": 0.17,
+    "match_s": 0.9,
+    "classify_s": 0.15,
+    "total_s": 1.31,
+    "peak_memory_mb": 273.0,
+    "unexplained_aed": 0.0
+  },
+  {
+    "volume": "5x",
+    "ledger_rows": 5582,
+    "cash_rows": 5576,
+    "exceptions": 758,
+    "auto_match_rate_pct": 86.4,
+    "clean_s": 0.32,
+    "match_s": 2.54,
+    "classify_s": 0.31,
+    "total_s": 3.34,
+    "peak_memory_mb": 472.0,
+    "unexplained_aed": 0.0
+  },
+  {
+    "volume": "10x",
+    "ledger_rows": 10443,
+    "cash_rows": 10495,
+    "exceptions": 1466,
+    "auto_match_rate_pct": 86.0,
+    "clean_s": 0.66,
+    "match_s": 7.49,
+    "classify_s": 0.63,
+    "total_s": 9.09,
+    "peak_memory_mb": 1099.0,
+    "unexplained_aed": 0.0
+  }
+]

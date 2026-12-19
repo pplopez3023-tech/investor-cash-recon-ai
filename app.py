@@ -1,0 +1,321 @@
+"""
+Investor Cash Reconciliation: AI exception triage (investment platform)
+Streamlit app. Run locally with:  streamlit run app.py
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from recon.config import EXCEPTION_TYPES, ReconConfig
+from recon.model import FEATURE_LABELS, ExceptionClassifier, describe
+from recon.pipeline import FEATURES, ReconPipeline, discover_months
+
+ROOT = Path(__file__).parent
+RAW, MODELS, KEY = ROOT / "data" / "raw", ROOT / "models", ROOT / "data" / "answer_key"
+TYPE_COLORS = {"TIMING": "#4C78A8", "FX": "#F58518", "FEE": "#54A24B", "DUPLICATE": "#B279A2",
+               "POSSIBLE_ERROR": "#E45756"}
+
+st.set_page_config(page_title="Investor Cash Reconciliation AI", layout="wide")
+
+
+@st.cache_resource
+def load_model():
+    return ExceptionClassifier.load(MODELS)
+
+
+@st.cache_data(show_spinner="Reconciling...")
+def run_sample(month, cfg_items):
+    pipe = ReconPipeline(ReconConfig(**dict(cfg_items)), classifier=load_model())
+    return pipe.run(month, raw_dir=RAW)
+
+
+@st.cache_data(show_spinner="Reconciling uploaded files...")
+def run_upload(ledger_csv, cash_csv, qb_csv, cfg_items):
+    pipe = ReconPipeline(ReconConfig(**dict(cfg_items)), classifier=load_model())
+    return pipe.run_frames(pd.read_csv(ledger_csv), pd.read_csv(cash_csv), pd.read_csv(qb_csv))
+
+
+def aed(x):
+    x = float(x)
+    if abs(x) >= 1e6:
+        return f"AED{x / 1e6:,.2f}M"
+    if abs(x) >= 1e3:
+        return f"AED{x / 1e3:,.0f}K"
+    return f"AED{x:,.0f}"
+
+
+# ------------------------------------------------------------------ sidebar: data + assumptions
+st.sidebar.title("Assumptions")
+mode = st.sidebar.radio("Data", ["Sample month (synthetic, masked)", "Upload this month's 3 CSV files"])
+uploads = None
+if mode.startswith("Sample"):
+    months = discover_months(RAW)
+    month = st.sidebar.selectbox("Month", months, index=len(months) - 2 if len(months) > 1 else 0,
+                                 help="Nov 2026 was never seen in training. Dec 2026 is the 'next month' drop-in.")
+else:
+    ul = st.sidebar.file_uploader("platform_ledger.csv", type="csv")
+    uc = st.sidebar.file_uploader("cash_statements.csv", type="csv")
+    uq = st.sidebar.file_uploader("quickbooks_gl.csv", type="csv")
+    uploads = (ul, uc, uq) if all([ul, uc, uq]) else None
+
+st.sidebar.subheader("Matching tolerances")
+d = ReconConfig()
+amount_tol_aed = st.sidebar.slider("Amount tolerance (AED)", 0.0, 500.0, d.amount_tol_aed, 5.0,
+                                   help="Differences up to this amount are treated as a match.")
+amount_tol_pct = st.sidebar.slider("Amount tolerance (%)", 0.0, 2.0, d.amount_tol_pct, 0.05)
+fx_tol_pct = st.sidebar.slider("Extra FX tolerance on USD items (%)", 0.0, 2.0, d.fx_tol_pct, 0.05,
+                               help="Bank FX spread accepted on USD transfers before it becomes an FX exception.")
+date_window = st.sidebar.slider("Settlement window (days)", 0, 10, d.date_window_days)
+allow_ad = st.sidebar.checkbox("Allow amount + date matching when no reference/investor", d.allow_amount_date_match,
+                               help="Faster clearing, but can pair the wrong lines. Turn off for a stricter close.")
+st.sidebar.subheader("Review rules")
+risk_threshold = st.sidebar.slider("Risk score that needs human review", 0, 100, d.risk_threshold, 5)
+materiality = st.sidebar.slider("Materiality for P&L items (AED)", 0, 50000, int(d.materiality_aed), 500)
+
+cfg = ReconConfig(amount_tol_aed=amount_tol_aed, amount_tol_pct=amount_tol_pct, fx_tol_pct=fx_tol_pct,
+                  date_window_days=date_window, allow_amount_date_match=allow_ad, risk_threshold=risk_threshold, materiality_aed=float(materiality))
+cfg_items = tuple(sorted(cfg.to_dict().items()))
+
+if mode.startswith("Sample"):
+    res = run_sample(month, cfg_items)
+elif uploads:
+    res = run_upload(*uploads, cfg_items)
+    month = res.month
+else:
+    st.info("Upload all three files to run the reconciliation, or switch to the sample month.")
+    st.stop()
+
+exc = res.exceptions
+k = res.kpis
+
+# ------------------------------------------------------------------ header
+st.title("Investor Cash Reconciliation: AI Exception Triage")
+st.caption(f"Platform ledger ↔ bank / card PSP / USDC custody ↔ QuickBooks · {month} · "
+           f"ran in {res.timings['total_s']:.1f}s · all investor data masked (tokens, no names)")
+
+c = st.columns(6)
+c[0].metric("Ledger transactions", f"{k['ledger_txns']:,}")
+c[1].metric("Auto-matched", f"{k['auto_match_rate']}%")
+c[2].metric("Exceptions", f"{k['exceptions']:,}")
+c[3].metric("Auto-explained", f"{k.get('auto_explained', 0):,}")
+c[4].metric("Need human review", f"{k.get('needs_review', 0):,}")
+c[5].metric("Value needing review", aed(k.get("value_needing_review_aed", 0)))
+
+tabs = st.tabs(["Overview", "Exception queue", "Why was it flagged?", "Data cleaning", "QuickBooks",
+                "Model & governance", "Scale & ROI", "AI agent team"])
+
+# ------------------------------------------------------------------ 1. overview
+with tabs[0]:
+    a, b = st.columns(2)
+    with a:
+        st.subheader("Ledger vs cash: tie-out")
+        st.dataframe(res.tieout_cash.style.format({"amount_aed": "{:,.2f}"}), hide_index=True, width="stretch")
+    with b:
+        st.subheader("Cash vs QuickBooks: tie-out")
+        st.dataframe(res.tieout_qb.style.format({"amount_aed": "{:,.2f}"}), hide_index=True, width="stretch")
+    if len(exc):
+        a, b = st.columns(2)
+        g = exc.groupby(["predicted_type", "review_reason"]).size().reset_index(name="items")
+        fig = px.bar(g, x="predicted_type", y="items", color="review_reason", title="Exceptions by type and outcome",
+                     category_orders={"predicted_type": EXCEPTION_TYPES},
+                     color_discrete_map={"Auto-explained": "#9ecae1"})
+        a.plotly_chart(fig, width="stretch")
+        fig = px.scatter(exc, x="impact_aed", y="risk_score", color="predicted_type", log_x=True,
+                         color_discrete_map=TYPE_COLORS, hover_data=["txn_id", "confidence"],
+                         title="Risk vs AED impact (each dot is one exception)")
+        fig.add_hline(y=risk_threshold, line_dash="dash", annotation_text="review threshold")
+        b.plotly_chart(fig, width="stretch")
+    st.caption("Change a slider on the left and every number, queue and chart re-runs instantly.")
+
+# ------------------------------------------------------------------ 2. queue
+with tabs[1]:
+    a, b, cc = st.columns([2, 1, 1])
+    types = a.multiselect("Type", EXCEPTION_TYPES, default=EXCEPTION_TYPES)
+    only_review = b.toggle("Only items needing review", value=True)
+    sort_by = cc.selectbox("Sort by", ["risk_score", "impact_aed", "confidence"])
+    q = exc[exc["predicted_type"].isin(types)]
+    if only_review:
+        q = q[q["needs_review"]]
+    q = q.sort_values(sort_by, ascending=sort_by == "confidence")
+    show = ["txn_id", "txn_date", "txn_type", "investor_token", "payment_rail", "currency", "amount", "expected_aed",
+            "cand_stmt_id", "cand_amount_aed", "predicted_type", "confidence", "risk_score", "impact_aed",
+            "review_reason", "top_reasons", "suggested_action"]
+    st.dataframe(q[show], hide_index=True, width="stretch",
+                 column_config={"risk_score": st.column_config.ProgressColumn("risk", min_value=0, max_value=100),
+                                "confidence": st.column_config.NumberColumn(format="%.2f")})
+    st.download_button("Download queue (CSV)", q[show].to_csv(index=False), f"exception_queue_{month}.csv")
+    cash_only = res.cash[res.cash["status"].isin(["UNIDENTIFIED_RECEIPT", "UNIDENTIFIED_PAYMENT", "BANK_CHARGE"])]
+    with st.expander(f"Cash with no ledger entry ({len(cash_only)})"):
+        st.dataframe(cash_only[["stmt_id", "value_date", "source", "description", "amount_aed", "status"]],
+                     hide_index=True, width="stretch")
+
+# ------------------------------------------------------------------ 3. explain
+with tabs[2]:
+    if len(exc):
+        pick = st.selectbox("Exception", exc.sort_values("risk_score", ascending=False)["txn_id"])
+        row = exc[exc["txn_id"] == pick].iloc[0]
+        a, b = st.columns([1, 2])
+        a.markdown(f"**{row['predicted_type']}** · confidence {row['confidence']:.0%} · risk {row['risk_score']}")
+        a.markdown(f"**Why:** {row['top_reasons']}")
+        a.markdown(f"**Suggested action:** {row['suggested_action']}")
+        a.markdown(f"**Review:** {row['review_reason']}")
+        probs = pd.DataFrame({"type": EXCEPTION_TYPES, "probability": [row[f"p_{t}"] for t in EXCEPTION_TYPES]})
+        a.plotly_chart(px.bar(probs, x="probability", y="type", orientation="h", color="type",
+                              color_discrete_map=TYPE_COLORS, title="Model probabilities").update_layout(showlegend=False),
+                       width="stretch")
+        model = load_model()
+        contrib = model.contributions(exc[exc["txn_id"] == pick])[0, EXCEPTION_TYPES.index(row["predicted_type"]), :-1]
+        sh = pd.DataFrame({"feature": [describe(f, row[f]) for f in FEATURES],
+                           "contribution": contrib})
+        sh = sh.reindex(sh["contribution"].abs().sort_values(ascending=False).index).head(8).iloc[::-1]
+        fig = go.Figure(go.Bar(x=sh["contribution"], y=sh["feature"], orientation="h",
+                               marker_color=np.where(sh["contribution"] > 0, "#E45756", "#4C78A8")))
+        fig.update_layout(title=f"SHAP: what pushed this item towards {row['predicted_type']} (red) or away (blue)",
+                          height=420, margin=dict(l=10, r=10))
+        b.plotly_chart(fig, width="stretch")
+        with b.expander("Ledger vs cash detail"):
+            st.json({c_: (str(row[c_]) if not isinstance(row[c_], (int, float, np.number)) else float(row[c_]))
+                     for c_ in ["txn_id", "reference", "txn_date", "expected_aed", "cand_stmt_id", "cand_amount_aed",
+                                "cand_value_date"]})
+
+# ------------------------------------------------------------------ 4. cleaning
+with tabs[3]:
+    st.subheader("What the cleaning stage did")
+    st.caption("Rules are written in CLEANING_RULES.md before any code. Money is never guessed: rows that "
+               "can't be fixed with certainty go to quarantine with a reason.")
+    cl = res.cleaning_log
+    st.dataframe(cl[cl["rule"] != "clean rows out"], hide_index=True, width="stretch")
+    a, b = st.columns(2)
+    a.subheader(f"Quarantine ({len(res.quarantine)})")
+    qcols = [c_ for c_ in ["file", "quarantine_reason", "txn_id", "stmt_id", "txn_date", "value_date", "amount",
+                           "currency", "payment_rail"] if c_ in res.quarantine.columns]
+    a.dataframe(res.quarantine[qcols], hide_index=True, width="stretch")
+    b.subheader("Checks after cleaning")
+    b.dataframe(pd.DataFrame(res.validation), hide_index=True, width="stretch")
+    st.subheader("Clean ledger (masked)")
+    st.dataframe(res.ledger[res.ledger["is_prior"].eq(0)][["txn_id", "txn_date", "txn_type", "investor_token",
+                                                           "asset_code", "currency", "amount", "payment_rail",
+                                                           "reference", "expected_aed", "status"]].head(200),
+                 hide_index=True, width="stretch")
+
+# ------------------------------------------------------------------ 5. quickbooks
+with tabs[4]:
+    issues = res.qb[res.qb["qb_status"] != "BOOKED_OK"]
+    st.subheader(f"Cash vs QuickBooks issues ({len(issues)})")
+    st.plotly_chart(px.bar(issues.groupby("qb_status")["difference_aed"].agg(["count", "sum"]).reset_index(),
+                           x="qb_status", y="count", hover_data=["sum"], title="Issues by type"), width="stretch")
+    st.dataframe(issues, hide_index=True, width="stretch")
+
+# ------------------------------------------------------------------ 6. model & governance
+with tabs[5]:
+    m = json.loads((MODELS / "metrics.json").read_text())
+    st.subheader("Why XGBoost? Tested against the alternatives on an unseen month")
+    comp = pd.DataFrame([{"model": n, **v} for n, v in m["models"].items()])
+    a, b = st.columns(2)
+    a.plotly_chart(px.bar(comp.melt("model"), x="model", y="value", color="variable", barmode="group",
+                          title=f"Accuracy and macro-F1 on {m['test_month']} ({m['test_rows']} exceptions)",
+                          range_y=[0, 1]), width="stretch")
+    cm = np.array(m["xgb_confusion"]["matrix"])
+    b.plotly_chart(px.imshow(cm, x=EXCEPTION_TYPES, y=EXCEPTION_TYPES, text_auto=True, color_continuous_scale="Blues",
+                             labels=dict(x="Predicted", y="Actual"), title="XGBoost confusion matrix"),
+                   width="stretch")
+    st.markdown("""
+| | Rules (IF-THEN) | Logistic regression | **XGBoost + SHAP (chosen)** |
+|---|---|---|---|
+| Accuracy on unseen month | {r:.0%} | {l:.0%} | **{x:.0%}** |
+| Explain one decision to a CFO | Easiest: read the rule | Easy: weights | Good: top reasons for each item (SHAP) |
+| Handles feature interactions (e.g. USD *and* round difference) | Only if someone writes the rule | No | Yes |
+| Learns from new resolved exceptions | Manual rewrite | Retrain | Retrain |
+""".format(r=m["models"]["Rules baseline"]["accuracy"], l=m["models"]["Logistic regression"]["accuracy"],
+           x=m["models"]["XGBoost"]["accuracy"]))
+    st.markdown("""**Limitations (stated plainly):**
+- FEE vs FX on USD bank transfers is the weakest call (both are small shortfalls). Both lead to a small P&L entry, so the cost of confusing them is low, and both still show in the queue.
+- Trained on ~450 resolved exceptions from 3 months. Accuracy should be re-checked monthly; the model is retrained as the team resolves new items.
+- The model never posts entries or clears items on its own: it ranks and explains. High-risk, duplicates and material items always go to a person.
+- Duplicates matter most on an investment platform: a duplicate ledger entry can mean investor units allocated twice.
+""")
+    st.plotly_chart(px.bar(pd.DataFrame(list(m["xgb_feature_importance"].items()), columns=["feature", "importance"])
+                           .head(10).iloc[::-1].replace({"feature": FEATURE_LABELS}),
+                           x="importance", y="feature", orientation="h", title="What the model relies on most"),
+                    width="stretch")
+
+    key_file = KEY / f"{month}_answer_key.csv"
+    if key_file.exists():
+        st.subheader("Demo-only check against the answer key")
+        ak = pd.read_csv(key_file)
+        e = exc.merge(ak, on="txn_id", how="left")
+        lab = e.dropna(subset=["resolution"])
+        acc = (lab["predicted_type"] == lab["resolution"]).mean() if len(lab) else 0
+        led = res.ledger[res.ledger["is_prior"].eq(0)].set_index("txn_id")
+        flagged = set(exc["txn_id"])
+        key_of = (led["investor_token"] + "|" + led["expected_aed"].astype(str))
+        flagged_keys = set(key_of[key_of.index.isin(flagged)])
+        hidden = ak[~ak["txn_id"].isin(flagged) & ak["resolution"].isin(["POSSIBLE_ERROR", "DUPLICATE"])]
+        # a duplicate counts as caught when its twin entry is flagged (either one gets reversed)
+        hidden = hidden[~((hidden["resolution"] == "DUPLICATE") & hidden["txn_id"].map(key_of).isin(flagged_keys))]
+        c = st.columns(3)
+        c[0].metric("Model accuracy this month", f"{acc:.0%}")
+        c[1].metric("Real errors/duplicates auto-matched by tolerances", len(hidden))
+        c[2].metric("Flagged items that were actually fine", int(e["resolution"].isna().sum()))
+        if len(hidden):
+            st.warning("Loose tolerances can hide real errors as 'matched'. This is why tolerances are a "
+                       "controlled setting (approved by the Head of Finance), not something the AI changes.")
+
+# ------------------------------------------------------------------ 7. scale & ROI
+with tabs[6]:
+    st.subheader("What happens if the data doubles? (measured, not guessed)")
+    bm = pd.DataFrame(json.loads((ROOT / "benchmarks" / "benchmarks.json").read_text()))
+    a, b = st.columns([3, 2])
+    a.dataframe(bm.rename(columns={"volume": "Volume", "ledger_rows": "Ledger rows", "cash_rows": "Cash rows",
+                                   "exceptions": "Exceptions", "auto_match_rate_pct": "Auto-match %",
+                                   "clean_s": "Clean (s)", "match_s": "Match (s)", "classify_s": "Classify (s)",
+                                   "total_s": "Total (s)", "peak_memory_mb": "Peak memory (MB)",
+                                   "unexplained_aed": "Unexplained (AED)"}), hide_index=True, width="stretch")
+    b.plotly_chart(px.line(bm, x="ledger_rows", y=["total_s", "match_s"], markers=True,
+                           title="Run time vs volume (seconds)"), width="stretch")
+    st.markdown("""
+- **2x volume:** run time roughly doubles (linear), still under 2 seconds. Nothing breaks.
+- **What breaks first (around 10x):** memory. Matching pass 3 (amount + date) compares every open ledger line with every open cash line, so memory grows faster than volume (~1.1 GB at 10x), and Streamlit's free cloud tier allows about 1 GB.
+- **Fix when needed:** compare only within date and amount buckets, store history in a database (DuckDB or Postgres), run the pipeline as a scheduled nightly job, and keep the app for review only.
+- **Human side:** exceptions grow in proportion to volume (~14%), so the risk-based queue matters more than speed: the team reviews only flagged items.
+""")
+    st.subheader("ROI calculator (change the assumptions)")
+    a, b, c, dcol = st.columns(4)
+    manual_base = a.number_input("Manual hours per month today (actual)", 10, 300, 60, 5,
+                                 help="Head of Finance's actual time on this reconciliation today.")
+    vol = b.slider("Volume multiplier", 1.0, 10.0, 1.0, 0.5)
+    min_exc_ai = c.slider("Minutes per flagged item with AI triage", 1, 30, 5, 1)
+    rate = dcol.slider("Loaded cost per hour (AED)", 100, 600, 250, 25)
+    n_exc = k["exceptions"] * vol
+    n_review = k.get("needs_review", 0) * vol
+    manual_h = manual_base * vol          # manual effort grows with volume
+    ai_h = (n_review * min_exc_ai + (n_exc - n_review) * 1) / 60 + 1  # 1 min per auto-explained item + 1h run/sign-off
+    c = st.columns(4)
+    c[0].metric("Manual hours / month", f"{manual_h:,.0f}")
+    c[1].metric("With this tool", f"{ai_h:,.1f}")
+    c[2].metric("Hours saved / month", f"{manual_h - ai_h:,.0f}")
+    c[3].metric("Value saved / year", aed((manual_h - ai_h) * rate * 12))
+
+# ------------------------------------------------------------------ 8. agents
+with tabs[7]:
+    st.subheader("Multi-agent review: Analyst → Skeptic → CFO")
+    st.caption("Only this masked summary is ever sent to an AI model: totals, counts and tokens. "
+               "No names, emails or IBANs.")
+    brief = {
+        "month": month, "kpis": {kk: (float(v) if isinstance(v, (np.floating, float)) else v) for kk, v in k.items()},
+        "tolerances": {kk: v for kk, v in cfg.to_dict().items()},
+        "exceptions_by_type": exc["predicted_type"].value_counts().to_dict() if len(exc) else {},
+        "top_review_items": exc[exc["needs_review"]].nlargest(5, "risk_score")[
+            ["txn_id", "investor_token", "predicted_type", "risk_score", "impact_aed"]].to_dict("records")
+        if len(exc) else [],
+    }
+    a, b = st.columns([2, 3])
+    a.json(brief, expanded=False)
+    memo = ROOT / "docs" / "agent_debate.md"
+    if memo.exists():
+        b.markdown(memo.read_text())

@@ -1,0 +1,126 @@
+{
+  "train_months": [
+    "2026-08",
+    "2026-09",
+    "2026-10"
+  ],
+  "test_month": "2026-11",
+  "train_rows": 446,
+  "test_rows": 146,
+  "train_unlabelled_dropped": 24,
+  "test_exceptions_without_label": 8,
+  "xgb_cv_accuracy_train": 0.845,
+  "models": {
+    "Rules baseline": {
+      "accuracy": 0.774,
+      "macro_f1": 0.699
+    },
+    "Logistic regression": {
+      "accuracy": 0.733,
+      "macro_f1": 0.683
+    },
+    "XGBoost": {
+      "accuracy": 0.856,
+      "macro_f1": 0.819
+    }
+  },
+  "xgb_per_class": {
+    "TIMING": {
+      "precision": 0.945,
+      "recall": 0.958,
+      "f1-score": 0.952,
+      "support": 72.0
+    },
+    "FX": {
+      "precision": 0.71,
+      "recall": 0.917,
+      "f1-score": 0.8,
+      "support": 24.0
+    },
+    "FEE": {
+      "precision": 0.625,
+      "recall": 0.5,
+      "f1-score": 0.556,
+      "support": 20.0
+    },
+    "DUPLICATE": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 9.0
+    },
+    "POSSIBLE_ERROR": {
+      "precision": 0.882,
+      "recall": 0.714,
+      "f1-score": 0.789,
+      "support": 21.0
+    }
+  },
+  "xgb_confusion": {
+    "labels": [
+      "TIMING",
+      "FX",
+      "FEE",
+      "DUPLICATE",
+      "POSSIBLE_ERROR"
+    ],
+    "matrix": [
+      [
+        69,
+        0,
+        1,
+        0,
+        2
+      ],
+      [
+        0,
+        22,
+        2,
+        0,
+        0
+      ],
+      [
+        1,
+        9,
+        10,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        9,
+        0
+      ],
+      [
+        3,
+        0,
+        3,
+        0,
+        15
+      ]
+    ]
+  },
+  "xgb_feature_importance": {
+    "same_inv_amount_count": 0.291,
+    "diff_is_round": 0.2417,
+    "type_distribution": 0.0809,
+    "has_candidate": 0.0499,
+    "date_gap_days": 0.0497,
+    "is_usd": 0.0459,
+    "diff_pct": 0.0413,
+    "candidate_already_matched": 0.0395,
+    "ref_similarity": 0.029,
+    "token_match": 0.0243,
+    "abs_diff_aed": 0.0191,
+    "days_to_month_end": 0.0179,
+    "rail_bank": 0.0177,
+    "is_usdc": 0.0117,
+    "amount_aed_log": 0.0104,
+    "type_subscription": 0.0095,
+    "rail_card": 0.0087,
+    "type_redemption": 0.0079,
+    "same_ref_count": 0.004
+  }
+}
