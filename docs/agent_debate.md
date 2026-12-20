@@ -1,13 +1,12 @@
-### November 2026: agent review (default settings)
-
-**🧮 Agent A: Analyst**
+#### 🧮 Analyst: crunches the numbers
 - 1,084 ledger transactions; **930 auto-matched (85.8%)**; 154 exceptions, of which **116 auto-explained** and **38 need review** (AED0.77M).
 - Both tie-outs reconcile to **AED0.00 unexplained** (ledger ↔ cash, cash ↔ QuickBooks).
 - Exceptions: Timing 75 · FX 31 · Possible error 18 · Fee 16 · Duplicate 14.
 - Biggest themes: (1) **14 duplicate ledger entries, AED0.46M exposure**: risk of units allocated twice; (2) **39 unidentified receipts/payments, AED0.43M**: money in with no investor match; (3) **25 cash lines not booked in QuickBooks, AED0.34M**: GL is understated.
 - The model is **86% accurate on an unseen month vs 77% for a rules-based approach**. Recommend it replaces manual matching.
 
-**🔍 Agent B: Skeptic**
+
+#### 🔍 Skeptic: challenges the assumptions
 - *"Replace" is premature.* 86% on 146 test items is one month of evidence. FEE is only right half the time.
 - *Tolerances can hide errors.* At default settings, **2 real errors were auto-matched** by the amount + date pass. Who approves tolerance changes, and is the change logged?
 - *Duplicates are a holdings-control issue, not just accounting.* Is unit allocation blocked until a duplicate is cleared?
@@ -16,7 +15,8 @@
 - *Scale:* doubling is fine (1.3s), but 10x needs about 1.1 GB of memory, which is above the free cloud tier.
 - **Conditions:** parallel run for 2 closes; strict mode at month end; allocation hold on duplicates and errors.
 
-**🧭 Agent C: CFO decision**
+
+#### 🧭 CFO: makes the decision
 **Approve with conditions: a pilot in parallel with the manual reconciliation for the Dec 2026 and Jan 2027 closes.**
 - **Accepted:** month-end runs in **strict mode** (amount + date pass OFF: 0 hidden errors, at the cost of more items to review). Tolerances changed only by the Head of Finance, and logged.
 - **Accepted:** unit allocation is held for all predicted DUPLICATE and POSSIBLE_ERROR items until a person clears them.

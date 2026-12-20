@@ -386,8 +386,9 @@ with tabs[6]:
 # ------------------------------------------------------------------ 8. agents
 with tabs[7]:
     st.subheader("Multi-agent review: Analyst → Skeptic → CFO")
-    st.caption("Only this masked summary is ever sent to an AI model: totals, counts and tokens. "
-               "No names, emails or IBANs.")
+    st.caption("Three AI agents reviewed the November 2026 results in turn: the Analyst summarized them, the Skeptic "
+               "challenged them, and the CFO decided. The review was run once on November at the app's standard "
+               "settings, so it does not change when you move the sliders or pick another month.")
     brief = {
         "month": month, "kpis": {kk: (float(v) if isinstance(v, (np.floating, float)) else v) for kk, v in k.items()},
         "tolerances": {kk: v for kk, v in cfg.to_dict().items()},
@@ -403,12 +404,17 @@ with tabs[7]:
         ["count", "sum"]).round(0).to_dict("index")
     brief["tieout_ledger_vs_cash"] = res.tieout_cash.to_dict("records")
     brief["tieout_cash_vs_qb"] = res.tieout_qb.to_dict("records")
-    a, b = st.columns([2, 3])
-    a.json(brief, expanded=False)
     memo = ROOT / "docs" / "agent_debate.md"
     memo_text = memo.read_text() if memo.exists() else ""
-    if memo_text:
-        b.markdown(memo_text)
+    sections = [s.strip() for s in memo_text.split("#### ") if s.strip()]
+    if sections:
+        for col, sec in zip(st.columns(len(sections)), sections):
+            title, _, body = sec.partition("\n")
+            with col.container(border=True, height="stretch"):
+                st.markdown(f"**{title.strip()}**")
+                st.markdown(body.strip())
+    with st.expander("What the AI sees: the masked data summary (no names, emails or IBANs)"):
+        st.json(brief, expanded=False)
 
     # ---------------------------------------------------------------- Q&A with the AI
     st.divider()
