@@ -1,5 +1,5 @@
 """
-Generate SYNTHETIC reconciliation data for a investment platform.
+Generate SYNTHETIC reconciliation data for an investment platform.
 
 Nothing here is real. Names, emails and IBANs are made up so the pipeline can
 show how personal data is masked before any analysis or AI prompt.

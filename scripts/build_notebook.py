@@ -5,7 +5,7 @@ nb = nbf.v4.new_notebook()
 md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
 cells = [
     md("""# Investor Cash Reconciliation: AI Exception Triage (Colab walkthrough)
-**Problem:** a investment platform must prove every investor subscription, redemption and distribution in its
+**Problem:** an investment platform must prove every investor subscription, redemption and distribution in its
 **platform ledger** matches real cash in the **bank / card PSP / USDC custody wallet**, and that both match
 **QuickBooks**. Done by hand that is about 1,100 transactions a month across 3 systems, with days of ticking and chasing.
 
@@ -108,7 +108,9 @@ always go to a person."""),
 (the amount + date pass compares all open lines). The fix is to compare within date/amount buckets, store history
 in a database, and run the pipeline as a nightly job.
 
-**Interactive app:** `streamlit run app.py` (deployed on Streamlit Community Cloud from GitHub)."""),
+**Interactive app (live):** https://investor-cash-recon-ai-dfbdsfz5gqy7f3emgnpnrf.streamlit.app
+— sliders for tolerances and review rules, light/dark switch, live Analyst → Skeptic → CFO agent run, and AI Q&A.
+**Code:** https://github.com/pplopez3023-tech/investor-cash-recon-ai"""),
 ]
 nb["cells"] = cells
 nb["metadata"]["colab"] = {"provenance": []}

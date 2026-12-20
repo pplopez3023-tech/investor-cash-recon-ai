@@ -6,6 +6,8 @@
 **QuickBooks**. That is about 1,100 transactions across three systems with different formats, references investors mistype,
 FX spreads, bank charges, late settlements and duplicates. Done by hand it takes about **60 hours a month** and depends on one person.
 
+**Live app:** https://investor-cash-recon-ai-dfbdsfz5gqy7f3emgnpnrf.streamlit.app
+
 **This prototype does it in under a second.** It cleans the exports, masks personal data, matches in four passes,
 uses an **XGBoost** model to label every exception (timing, FX, fee, duplicate, possible error) with reasons,
 a risk score and a suggested journal entry, proves both tie-outs to **AED 0.00 unexplained**, and runs on next
@@ -18,7 +20,7 @@ month's files with no code changes.
 | Working Python code (Colab) | `notebooks/Recon_Walkthrough_Colab.ipynb` runs top to bottom and shows the clean DataFrame |
 | Reusable pipeline | `recon/pipeline.py` → `ReconPipeline` class; `python scripts/run_month.py 2026-12` |
 | Model trade-off | `scripts/train_model.py`, `models/metrics.json`, *Model & governance* tab |
-| Interactive app | `app.py` (Streamlit): sliders for tolerances, review rules, volume and ROI |
+| Interactive app | `app.py` (Streamlit): sliders for tolerances and review rules, ROI calculator, light/dark switch, live Analyst → Skeptic → CFO agent run, AI Q&A |
 | Scalability | `scripts/benchmark_scale.py`, `benchmarks/benchmarks.json`, *Scale & ROI* tab |
 
 ## How it works
@@ -53,7 +55,8 @@ After review, add the resolved categories to `resolved_exceptions_log.csv` and r
 ## Security and PII
 - Synthetic data only. With real data, names, emails and IBANs are replaced by salted SHA-256 tokens (`recon/masking.py`) **straight after cleaning**, before matching, outputs or any AI prompt.
 - Set the salt as a secret (`PII_SALT` env var / Streamlit secrets), never in code.
-- AI agents only receive the masked brief (totals, counts, tokens): see the *AI agent team* tab.
+- AI agents and the Q&A only receive the masked brief (totals, counts, tokens): see the *AI agent team* tab.
+- The AI key is stored in Streamlit Secrets, never in the code. Each visit is limited to 15 questions and 3 agent runs, and the API account has a monthly spend limit.
 - The model never posts entries or clears items; tolerances are a controlled setting.
 
 ## Model card (short)
