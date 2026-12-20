@@ -49,6 +49,28 @@ def tieout_view(df):
     return v.style.format({"AED": "{:,.2f}"}).set_properties(subset=["AED"], **{"text-align": "right"})
 
 
+
+# ------------------------------------------------------------------ AI Q&A helpers
+QA_LIMIT = 15
+
+
+def _secret(name):
+    try:
+        return st.secrets.get(name)
+    except Exception:  # no secrets file locally
+        return None
+
+
+def _ask_claude(api_key, system, history):
+    """Stream Claude's answer. Only the masked context and this visit's questions are sent."""
+    import anthropic
+    client = anthropic.Anthropic(api_key=api_key)
+    msgs = [{"role": m["role"], "content": m["content"]} for m in history[-8:]]
+    with client.messages.stream(model=_secret("ANTHROPIC_MODEL") or "claude-sonnet-5-5",
+                                max_tokens=500, system=system, messages=msgs) as s:
+        for text in s.text_stream:
+            yield text
+
 def aed(x):
     x = float(x)
     if abs(x) >= 1e6:
@@ -374,8 +396,65 @@ with tabs[7]:
             ["txn_id", "investor_token", "predicted_type", "risk_score", "impact_aed"]].to_dict("records")
         if len(exc) else [],
     }
+    brief["impact_by_type_aed"] = exc.groupby("predicted_type")["impact_aed"].sum().round(0).to_dict() if len(exc) else {}
+    brief["cash_only"] = res.cash["status"].value_counts().reindex(
+        ["UNIDENTIFIED_RECEIPT", "UNIDENTIFIED_PAYMENT", "BANK_CHARGE", "PRIOR_MONTH_TIMING_CLEARED"]).fillna(0).astype(int).to_dict()
+    brief["quickbooks_issues"] = res.qb[res.qb["qb_status"] != "BOOKED_OK"].groupby("qb_status")["difference_aed"].agg(
+        ["count", "sum"]).round(0).to_dict("index")
+    brief["tieout_ledger_vs_cash"] = res.tieout_cash.to_dict("records")
+    brief["tieout_cash_vs_qb"] = res.tieout_qb.to_dict("records")
     a, b = st.columns([2, 3])
     a.json(brief, expanded=False)
     memo = ROOT / "docs" / "agent_debate.md"
-    if memo.exists():
-        b.markdown(memo.read_text())
+    memo_text = memo.read_text() if memo.exists() else ""
+    if memo_text:
+        b.markdown(memo_text)
+
+    # ---------------------------------------------------------------- Q&A with the AI
+    st.divider()
+    st.subheader("Ask the AI about this month")
+    st.caption("Answers come only from the masked summary above, the model results and the agent review. "
+               f"No investor names or raw files are sent. Limit: {QA_LIMIT} questions per visit.")
+    api_key = _secret("ANTHROPIC_API_KEY")
+    if not api_key:
+        st.info("Q&A is switched off: the app owner has not added an AI API key yet "
+                "(Streamlit app → Settings → Secrets → ANTHROPIC_API_KEY).")
+    else:
+        context = json.dumps({
+            "this_month_masked_brief": brief,
+            "model_test_results": json.loads((MODELS / "metrics.json").read_text()),
+            "scalability_benchmarks": json.loads((ROOT / "benchmarks" / "benchmarks.json").read_text()),
+        }, default=str)
+        system = (
+            "You are the finance AI assistant inside an investor cash reconciliation app for a regulated digital "
+            "investment platform. All data is synthetic and masked. Answer questions about this month's "
+            "reconciliation, the exceptions, the model, the controls, scalability and ROI, using ONLY the JSON "
+            "context and the agent review below. If the answer is not in the context, say so plainly; never invent "
+            "numbers, names or investors. Never try to identify a real person or company. Decline questions "
+            "unrelated to this app in one sentence. Be concise: at most 150 words, plain English, AED amounts "
+            "written like AED2.45M. Investor references are masked tokens such as INV-1A2B3C4D.\n\n"
+            f"CONTEXT JSON:\n{context}\n\nAGENT REVIEW (Analyst, Skeptic, CFO):\n{memo_text}")
+        st.session_state.setdefault("qa", [])
+        for m in st.session_state.qa:
+            with st.chat_message(m["role"]):
+                st.markdown(m["content"])
+        examples = ["Why is FEE the weakest category?", "Which items should I review first?",
+                    "What happens if the data volume doubles?", "Why should a CFO trust XGBoost here?"]
+        cols = st.columns(len(examples))
+        clicked = next((q for c_, q in zip(cols, examples) if c_.button(q, width="stretch")), None)
+        typed = st.chat_input("Ask about the exceptions, controls, model or ROI…", max_chars=400)
+        question = typed or clicked
+        asked = sum(1 for m in st.session_state.qa if m["role"] == "user")
+        if question and asked >= QA_LIMIT:
+            st.warning(f"Question limit reached for this visit ({QA_LIMIT}). Reload the page to start again.")
+        elif question:
+            st.session_state.qa.append({"role": "user", "content": question})
+            with st.chat_message("user"):
+                st.markdown(question)
+            with st.chat_message("assistant"):
+                try:
+                    answer = st.write_stream(_ask_claude(api_key, system, st.session_state.qa))
+                except Exception as err:  # network, key or quota problems: show, don't crash
+                    answer = f"Sorry, the AI could not answer right now ({type(err).__name__})."
+                    st.markdown(answer)
+            st.session_state.qa.append({"role": "assistant", "content": answer})
