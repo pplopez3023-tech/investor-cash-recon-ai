@@ -596,9 +596,11 @@ with tabs[7]:
             "INV-1A2B3C4D.\n\n"
             f"CONTEXT JSON:\n{context}\n\nAGENT REVIEW (Analyst, Skeptic, CFO):\n{agent_text}")
         st.session_state.setdefault("qa", [])
-        for msg in st.session_state.qa:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+        chat_area = st.container()  # conversation shows above the question box, like a normal chat
+        with chat_area:
+            for msg in st.session_state.qa:
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"])
         examples = ["Why is FEE the weakest category?", "Which items should I review first?",
                     "What happens if the data volume doubles?", "Why should a CFO trust XGBoost here?"]
         cols = st.columns(len(examples))
@@ -607,12 +609,12 @@ with tabs[7]:
         question = typed or clicked
         asked = sum(1 for msg in st.session_state.qa if msg["role"] == "user")
         if question and asked >= QA_LIMIT:
-            st.warning(f"Question limit reached for this visit ({QA_LIMIT}). Reload the page to start again.")
+            chat_area.warning(f"Question limit reached for this visit ({QA_LIMIT}). Reload the page to start again.")
         elif question:
             st.session_state.qa.append({"role": "user", "content": question})
-            with st.chat_message("user"):
+            with chat_area.chat_message("user"):
                 st.markdown(question)
-            with st.chat_message("assistant"):
+            with chat_area.chat_message("assistant"):
                 holder = st.empty()
                 try:
                     recent = st.session_state.qa[-8:]
