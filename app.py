@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from recon.config import EXCEPTION_TYPES, ReconConfig
 from recon.model import FEATURE_LABELS, ExceptionClassifier, describe
@@ -42,6 +43,12 @@ def run_upload(ledger_csv, cash_csv, qb_csv, cfg_items):
     return pipe.run_frames(pd.read_csv(ledger_csv), pd.read_csv(cash_csv), pd.read_csv(qb_csv))
 
 
+def tieout_view(df):
+    """Tie-out as a simple table: long labels wrap instead of being cut off."""
+    v = df.rename(columns={"line": "Line", "amount_aed": "AED"}).set_index("Line")
+    return v.style.format({"AED": "{:,.2f}"}).set_properties(subset=["AED"], **{"text-align": "right"})
+
+
 def aed(x):
     x = float(x)
     if abs(x) >= 1e6:
@@ -52,8 +59,44 @@ def aed(x):
 
 
 # ------------------------------------------------------------------ sidebar: data + assumptions
+# ------------------------------------------------------------------ one-click light / dark switch
+def _current_theme():
+    try:
+        return "Dark" if st.context.theme.type == "dark" else "Light"
+    except Exception:
+        return "Light"
+
+
+def theme_switch():
+    """Streamlit has no Python call to change the theme, so the switch presses the app menu's own
+    Light/Dark button for the viewer (their choice is kept in their browser)."""
+    if "theme_choice" not in st.session_state:
+        st.session_state.theme_choice = _current_theme()
+        st.session_state.theme_applied = st.session_state.theme_choice
+    st.sidebar.segmented_control("Display", ["Light", "Dark"], key="theme_choice",
+                                 format_func=lambda m: ("☀️ " if m == "Light" else "🌙 ") + m,
+                                 selection_mode="single")
+    choice = st.session_state.theme_choice or st.session_state.theme_applied
+    if choice != st.session_state.theme_applied:
+        st.session_state.theme_applied = choice
+        components.html(f"""<script>
+        (function () {{
+          const doc = window.parent.document;
+          const pick = () => doc.querySelector('[data-testid="stMainMenuItem-theme-{choice}"]');
+          const menu = doc.querySelector('[data-testid="stMainMenuButton"]');
+          if (!menu) return;
+          menu.click();
+          let tries = 0;
+          const t = setInterval(() => {{
+            const item = pick();
+            if (item || ++tries > 20) {{ clearInterval(t); if (item) item.click(); }}
+          }}, 50);
+        }})();
+        </script>""", height=0)
+
+
+theme_switch()
 st.sidebar.title("Assumptions")
-st.sidebar.caption("Light or dark mode: top-right menu (⋮) → Settings → Choose app theme.")
 mode = st.sidebar.radio("Data", ["Sample month (synthetic, masked)", "Upload this month's 3 CSV files"])
 uploads = None
 if mode.startswith("Sample"):
@@ -117,10 +160,10 @@ with tabs[0]:
     a, b = st.columns(2)
     with a:
         st.subheader("Ledger vs cash: tie-out")
-        st.dataframe(res.tieout_cash.style.format({"amount_aed": "{:,.2f}"}), hide_index=True, width="stretch")
+        st.table(tieout_view(res.tieout_cash))
     with b:
         st.subheader("Cash vs QuickBooks: tie-out")
-        st.dataframe(res.tieout_qb.style.format({"amount_aed": "{:,.2f}"}), hide_index=True, width="stretch")
+        st.table(tieout_view(res.tieout_qb))
     if len(exc):
         a, b = st.columns(2)
         g = exc.groupby(["predicted_type", "review_reason"]).size().reset_index(name="items")
