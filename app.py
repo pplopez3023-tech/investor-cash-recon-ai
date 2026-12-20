@@ -89,7 +89,19 @@ def theme_switch():
           let tries = 0;
           const t = setInterval(() => {{
             const item = pick();
-            if (item || ++tries > 20) {{ clearInterval(t); if (item) item.click(); }}
+            if (item || ++tries > 20) {{
+              clearInterval(t);
+              if (item) item.click();
+              // close the menu again so only the theme change is visible
+              setTimeout(() => {{
+                if (doc.querySelector('[data-testid="stMainMenuPopover"]')) {{
+                  doc.dispatchEvent(new KeyboardEvent("keydown", {{key: "Escape", bubbles: true}}));
+                }}
+                setTimeout(() => {{
+                  if (doc.querySelector('[data-testid="stMainMenuPopover"]')) menu.click();
+                }}, 120);
+              }}, 120);
+            }}
           }}, 50);
         }})();
         </script>""", height=0)
